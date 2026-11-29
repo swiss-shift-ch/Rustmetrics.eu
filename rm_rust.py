@@ -21,7 +21,8 @@ def parse_rust_keywords(kw: str) -> dict:
         elif part.startswith("qp"):
             try: out["queued_kw"] = int(part[2:])
             except ValueError: pass
-        elif part.startswith("v") and part[1:].isdigit():
+        # isascii(): "²"/"٢" gelten als isdigit(), int() wirft bzw. liest sie um
+        elif part.startswith("v") and part[1:].isascii() and part[1:].isdigit():
             out["version_kw"] = int(part[1:])
         elif part.startswith("born"):
             try: out["born_ts"] = int(part[4:])

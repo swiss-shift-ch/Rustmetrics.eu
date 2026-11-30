@@ -51,6 +51,7 @@ from rm_config import (  # noqa: F401
     STEAM_REGION_ALL, REGION_BYTES, COOKIE_NAME,
 )
 from rm_a2s import query_a2s  # noqa: F401
+from rm_game_input import json_int
 from rm_rhythm import (ACTION_CLOSE, ACTION_OPEN, PRESENCE_STALE_POLLS, RHYTHM_WINDOW_SEC,
                        build_rhythm, presence_session_actions, stale_session_end)
 from rm_a2s_blocklist import (MODE_FULL, PLAYER_LIST_FROM_BM_MODES, A2SBlocklist,
@@ -4347,14 +4348,13 @@ class Handler(SimpleHTTPRequestHandler):
         # Game score submission (auth required, rate-limited, plausibility-checked)
         if u.path == "/api/game/flap/score":
             body = self._read_json()
-            try:
-                score = int(body.get("score") or 0)
-            except (TypeError, ValueError):
+            # 1e999/Infinity im JSON ergibt float inf -> int() OverflowError -> Abbruch ohne Antwort.
+            score = json_int(body.get("score") or 0)
+            if score is None:
                 return self._json({"error": "bad score"}, 400)
             duration = body.get("duration_ms")
             if duration is not None:
-                try: duration = int(duration)
-                except (TypeError, ValueError): duration = None
+                duration = json_int(duration)
             ok, err = submit_game_score(sess["user_id"], "flap", score, duration)
             if not ok:
                 return self._json({"ok": False, "error": err}, 400)

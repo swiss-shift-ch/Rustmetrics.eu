@@ -73,6 +73,18 @@ SKINPORT_MIN_INTERVAL_SEC = _env("RM_SKINPORT_MIN_INTERVAL_SEC", 3600, int)
 _UA = "Mozilla/5.0 (compatible; RustMetrics/1.0; +https://rustmetrics.eu)"
 
 
+def _http_get(url: str, headers: dict, max_bytes: int | None = None) -> bytes:
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=15) as r:
+        raw = r.read(max_bytes + 1) if max_bytes else r.read()
+        if max_bytes and len(raw) > max_bytes:
+            raise RuntimeError(f"Antwort zu gross (> {max_bytes} Bytes): {url}")
+        enc = (r.headers.get("Content-Encoding") or "").lower()
+        if enc in ("br", "gzip"):
+            return _decompress_capped(raw, enc, max_bytes or MAX_DECOMPRESSED_BYTES, url)
+        return raw
+
+
 # Obergrenze fuer entpackte Antworten. Ohne sie umgeht eine kleine komprimierte
 # Antwort (gzip/brotli-"Bombe") jedes max_bytes und fuellt das RAM. Skinports
 # Item-Liste ist entpackt ~3 MB; Aufrufer mit max_bytes nutzen ihren eigenen Wert.
@@ -86,19 +98,6 @@ class BadCompressedResponse(ValueError):
     429 und bricht den ganzen Lauf ab; eine kaputte Antwort soll nur das eine
     Item ueberspringen.
     """
-
-
-def _http_get(url: str, headers: dict, max_bytes: int | None = None) -> bytes:
-    req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=15) as r:
-        raw = r.read(max_bytes + 1) if max_bytes else r.read()
-        if max_bytes and len(raw) > max_bytes:
-            raise RuntimeError(f"Antwort zu gross (> {max_bytes} Bytes): {url}")
-        enc = (r.headers.get("Content-Encoding") or "").lower()
-        if enc in ("br", "gzip"):
-            return _decompress_capped(raw, enc, max_bytes or MAX_DECOMPRESSED_BYTES, url)
-        return raw
-
 
 
 def _decompress_capped(raw: bytes, enc: str, limit: int, url: str) -> bytes:

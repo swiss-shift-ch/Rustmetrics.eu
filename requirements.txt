@@ -3,4 +3,4 @@ psycopg2-binary>=2.9,<3.0
 websockets>=12.0,<14.0
 cryptography>=42.0,<46.0
 # Skin-Checker: Skinport-API liefert nur Brotli-komprimierte Responses
-brotli>=1.1,<2.0
+brotli>=1.2,<2.0

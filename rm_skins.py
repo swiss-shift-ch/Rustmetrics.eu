@@ -73,6 +73,21 @@ SKINPORT_MIN_INTERVAL_SEC = _env("RM_SKINPORT_MIN_INTERVAL_SEC", 3600, int)
 _UA = "Mozilla/5.0 (compatible; RustMetrics/1.0; +https://rustmetrics.eu)"
 
 
+# Obergrenze fuer entpackte Antworten. Ohne sie umgeht eine kleine komprimierte
+# Antwort (gzip/brotli-"Bombe") jedes max_bytes und fuellt das RAM. Skinports
+# Item-Liste ist entpackt ~3 MB; Aufrufer mit max_bytes nutzen ihren eigenen Wert.
+MAX_DECOMPRESSED_BYTES = 64 * 1024 * 1024
+
+
+class BadCompressedResponse(ValueError):
+    """Komprimierte Antwort zu gross, abgeschnitten oder mehrteilig.
+
+    Bewusst KEIN RuntimeError: enrich_skin_image_urls() wertet RuntimeError als
+    429 und bricht den ganzen Lauf ab; eine kaputte Antwort soll nur das eine
+    Item ueberspringen.
+    """
+
+
 def _http_get(url: str, headers: dict, max_bytes: int | None = None) -> bytes:
     req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=15) as r:
@@ -85,15 +100,10 @@ def _http_get(url: str, headers: dict, max_bytes: int | None = None) -> bytes:
         return raw
 
 
-# Obergrenze fuer entpackte Antworten. Ohne sie umgeht eine kleine komprimierte
-# Antwort (gzip/brotli-"Bombe") jedes max_bytes und fuellt das RAM. Skinports
-# Item-Liste ist entpackt ~3 MB; Aufrufer mit max_bytes nutzen ihren eigenen Wert.
-MAX_DECOMPRESSED_BYTES = 64 * 1024 * 1024
-
 
 def _decompress_capped(raw: bytes, enc: str, limit: int, url: str) -> bytes:
     """Entpackt gzip/brotli, bricht aber ab, sobald mehr als `limit` Bytes entstehen wuerden."""
-    too_big = RuntimeError(f"Antwort zu gross (> {limit} Bytes entpackt): {url}")
+    too_big = BadCompressedResponse(f"Antwort zu gross (> {limit} Bytes entpackt): {url}")
     if enc == "gzip":
         d = zlib.decompressobj(16 + zlib.MAX_WBITS)
         out = d.decompress(raw, limit + 1)
@@ -103,19 +113,20 @@ def _decompress_capped(raw: bytes, enc: str, limit: int, url: str) -> bytes:
         if len(out) > limit:
             raise too_big
         if not d.eof:
-            raise RuntimeError(f"gzip-Antwort unvollstaendig: {url}")
+            raise BadCompressedResponse(f"gzip-Antwort unvollstaendig: {url}")
+        if d.unused_data:  # mehrteiliges gzip oder Abfall nach dem Ende: nicht still abschneiden
+            raise BadCompressedResponse(f"gzip-Antwort mit Daten nach dem Ende: {url}")
         return out
     if brotli is None:
         raise RuntimeError("brotli-Paket fehlt, siehe requirements.txt")
     d = brotli.Decompressor()
-    try:
-        out = d.process(raw, output_buffer_limit=limit + 1)
-    except TypeError:  # brotli < 1.2 kennt output_buffer_limit nicht
-        out = d.process(raw)
+    # output_buffer_limit ist eine weiche Grenze (Puffer waechst blockweise etwas
+    # darueber hinaus); die Pruefung danach bleibt exakt. requirements.txt: brotli>=1.2.
+    out = d.process(raw, output_buffer_limit=limit + 1)
     if len(out) > limit:
         raise too_big
     if not d.is_finished():
-        raise RuntimeError(f"brotli-Antwort unvollstaendig: {url}")
+        raise BadCompressedResponse(f"brotli-Antwort unvollstaendig: {url}")
     return out
 
 

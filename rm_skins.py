@@ -15,7 +15,6 @@ erzeugen.
 """
 from __future__ import annotations
 
-import gzip
 import hashlib
 import json
 import os
@@ -24,6 +23,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 
 try:
     import brotli
@@ -80,13 +80,43 @@ def _http_get(url: str, headers: dict, max_bytes: int | None = None) -> bytes:
         if max_bytes and len(raw) > max_bytes:
             raise RuntimeError(f"Antwort zu gross (> {max_bytes} Bytes): {url}")
         enc = (r.headers.get("Content-Encoding") or "").lower()
-        if enc == "br":
-            if brotli is None:
-                raise RuntimeError("brotli-Paket fehlt, siehe requirements.txt")
-            return brotli.decompress(raw)
-        if enc == "gzip":
-            return gzip.decompress(raw)
+        if enc in ("br", "gzip"):
+            return _decompress_capped(raw, enc, max_bytes or MAX_DECOMPRESSED_BYTES, url)
         return raw
+
+
+# Obergrenze fuer entpackte Antworten. Ohne sie umgeht eine kleine komprimierte
+# Antwort (gzip/brotli-"Bombe") jedes max_bytes und fuellt das RAM. Skinports
+# Item-Liste ist entpackt ~3 MB; Aufrufer mit max_bytes nutzen ihren eigenen Wert.
+MAX_DECOMPRESSED_BYTES = 64 * 1024 * 1024
+
+
+def _decompress_capped(raw: bytes, enc: str, limit: int, url: str) -> bytes:
+    """Entpackt gzip/brotli, bricht aber ab, sobald mehr als `limit` Bytes entstehen wuerden."""
+    too_big = RuntimeError(f"Antwort zu gross (> {limit} Bytes entpackt): {url}")
+    if enc == "gzip":
+        d = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        out = d.decompress(raw, limit + 1)
+        if len(out) > limit or d.unconsumed_tail:
+            raise too_big
+        out += d.flush()
+        if len(out) > limit:
+            raise too_big
+        if not d.eof:
+            raise RuntimeError(f"gzip-Antwort unvollstaendig: {url}")
+        return out
+    if brotli is None:
+        raise RuntimeError("brotli-Paket fehlt, siehe requirements.txt")
+    d = brotli.Decompressor()
+    try:
+        out = d.process(raw, output_buffer_limit=limit + 1)
+    except TypeError:  # brotli < 1.2 kennt output_buffer_limit nicht
+        out = d.process(raw)
+    if len(out) > limit:
+        raise too_big
+    if not d.is_finished():
+        raise RuntimeError(f"brotli-Antwort unvollstaendig: {url}")
+    return out
 
 
 def fetch_skinport_items(currency: str = "EUR") -> list[dict]:

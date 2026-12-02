@@ -825,7 +825,11 @@ def submit_game_score(user_id: int, game: str, score: int,
                  int(duration_ms) if duration_ms is not None else None,
                  int(time.time())))
     except Exception as e:
-        return False, f"db error: {type(e).__name__}: {e}"
+        # Details nur ins Server-Log: die Meldung geht als JSON an den Client
+        # und enthielt sonst DB-Interna (Tabellen, Host, User).
+        print(f"[game_score] user {user_id}: {type(e).__name__}: {e}",
+              file=sys.stderr, flush=True)
+        return False, "db error"
     return True, None
 
 

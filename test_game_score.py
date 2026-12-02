@@ -35,11 +35,11 @@ class _OkCursor:
 
 
 class _OkConn:
-    cursor = None
+    def __init__(self, cursor):
+        self.cursor = cursor
 
     def __enter__(self):
-        _OkConn.cursor = _OkCursor()
-        return (object(), _OkConn.cursor)
+        return (object(), self.cursor)
 
     def __exit__(self, *exc):
         return False
@@ -70,13 +70,14 @@ class SubmitGameScoreDbErrorTest(unittest.TestCase):
         self.assertIn(SECRET_DETAIL, log)
 
     def test_successful_insert_unchanged(self):
-        with mock.patch.object(rm, "_Conn", _OkConn):
+        cursor = _OkCursor()
+        with mock.patch.object(rm, "_Conn", lambda: _OkConn(cursor)):
             ok, err = rm.submit_game_score(91003, "flap", 3, 6000)
 
         self.assertTrue(ok)
         self.assertIsNone(err)
-        self.assertEqual(len(_OkConn.cursor.calls), 1)
-        self.assertEqual(_OkConn.cursor.calls[0][1][:4], (91003, "flap", 3, 6000))
+        self.assertEqual(len(cursor.calls), 1)
+        self.assertEqual(cursor.calls[0][1][:4], (91003, "flap", 3, 6000))
 
 
 if __name__ == "__main__":

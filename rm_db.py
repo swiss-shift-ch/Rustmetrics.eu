@@ -5,7 +5,10 @@ Alles was direkt mit der Datenbank redet, aber keine Business-Logik.
 """
 from __future__ import annotations
 
+import math
+import os
 import sys
+import time
 
 import psycopg2
 import psycopg2.extras
@@ -26,12 +29,47 @@ def init_pool():
         dsn=PG_DSN
     )
 
+# Wie lange _Conn auf eine freie Pool-Verbindung wartet. ThreadedConnectionPool
+# wirft sonst sofort «connection pool exhausted» – bei Crawler-Schueben auf
+# /player/ verlor der Poller so jeweils ~27 von 251 Servern pro Runde.
+POOL_WAIT_DEFAULT = 5.0
+POOL_WAIT_MAX = 30.0
+_POOL_WAIT_STEP = 0.05
+
+
+def _pool_wait_sec(raw) -> float:
+    """RM_PG_POOL_WAIT_SEC lesen: endlich, 0..POOL_WAIT_MAX, sonst Standard."""
+    try:
+        v = float(raw)
+    except (TypeError, ValueError):
+        return POOL_WAIT_DEFAULT
+    if not math.isfinite(v):
+        return POOL_WAIT_DEFAULT
+    return min(max(v, 0.0), POOL_WAIT_MAX)
+
+
+POOL_WAIT_SEC = _pool_wait_sec(os.environ.get("RM_PG_POOL_WAIT_SEC"))
+
+
+def _getconn_wartend():
+    """getconn() mit kurzer Wartezeit, falls der Pool gerade voll belegt ist."""
+    frist = time.monotonic() + POOL_WAIT_SEC
+    while True:
+        try:
+            return _pool.getconn()
+        except psycopg2.pool.PoolError:
+            # geschlossener Pool wird nicht wieder frei -> sofort weiterreichen
+            if getattr(_pool, "closed", False) or time.monotonic() >= frist:
+                raise
+            time.sleep(_POOL_WAIT_STEP)
+
+
 class _Conn:
     """Context-Manager: holt Connection aus Pool, gibt sie sicher zurück."""
     def __init__(self, cursor=True):
         self._cursor = cursor
     def __enter__(self):
-        self.conn = _pool.getconn()
+        self.conn = _getconn_wartend()
         try:
             self.cur = self.conn.cursor(cursor_factory=psycopg2.extras.DictCursor) if self._cursor else None
         except Exception:

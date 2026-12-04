@@ -66,6 +66,7 @@ from rm_db import init_pool, _Conn, ensure_migrations, ensure_indexes  # noqa: F
 from rm_seo import canonical_redirect_location, render_browser_page
 from rm_activity import ACTIVITY_TS_SQL, should_touch_last_seen
 from rm_skins import refresh_skin_prices, SKINPORT_MIN_INTERVAL_SEC, MARKETPLACES
+from rm_steam_stats import parse_user_stats
 
 
 _bm_state = {"fails": 0, "blocked_until": 0.0, "logged": False, "paused_until": 0.0}
@@ -715,13 +716,11 @@ def query_rust_user_stats(steamid64: int) -> dict:
     except Exception as e:
         return {"is_private": False, "stats": {}, "raw": None, "error": f"{type(e).__name__}: {e}"}
 
-    playerstats = raw.get("playerstats", {})
-    # Manche Antworten haben "error" Field — typischerweise wenn der User Rust nie gespielt hat
-    if "error" in playerstats:
-        return {"is_private": False, "stats": {}, "raw": raw, "error": playerstats["error"]}
-    stats_arr = playerstats.get("stats") or []
-    stats = {s["name"]: int(s.get("value", 0)) for s in stats_arr if "name" in s}
-    return {"is_private": False, "stats": stats, "raw": raw, "error": None}
+    # Manche Antworten haben "error" Field — typischerweise wenn der User Rust nie gespielt hat.
+    # Unerwartete Formen (null/Liste/kaputte Einträge) werden robust behandelt.
+    stats, error = parse_user_stats(raw)
+    return {"is_private": False, "stats": stats, "raw": raw if isinstance(raw, dict) else None,
+            "error": error}
 
 
 def upsert_rust_user_stats(steamid64: int, result: dict) -> None:

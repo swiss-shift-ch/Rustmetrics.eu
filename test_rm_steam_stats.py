@@ -48,8 +48,20 @@ def test_bad_entries_are_skipped_good_ones_kept():
 @pytest.mark.parametrize("value,expected", [
     (0, 0), (42, 42), (-3, -3), (7.0, 7), ("15", 15), (" 15 ", 15), ("-2", -2),
     (PG_BIGINT_MAX, PG_BIGINT_MAX),
-    (True, None), (1.5, None), (float("nan"), None), ("1.5", None), ("²", None),
+    (True, None), (12.5, 12), (float("nan"), None), ("1.5", None), ("²", None),
     ("", None), ("-", None), (None, None), ([1], None), (PG_BIGINT_MAX + 1, None),
 ])
 def test_stat_value(value, expected):
     assert stat_value(value) == expected
+
+
+def test_query_rust_user_stats_handles_list_body(monkeypatch):
+    import io
+    import rustmetrics
+
+    monkeypatch.setattr(rustmetrics, "STEAM_API_KEY", "dummy")
+    monkeypatch.setattr(rustmetrics.urllib.request, "urlopen",
+                        lambda *a, **k: io.BytesIO(b"[]"))
+    result = rustmetrics.query_rust_user_stats(76561198000000000)
+    assert result == {"is_private": False, "stats": {}, "raw": None,
+                      "error": UNEXPECTED_RESPONSE}

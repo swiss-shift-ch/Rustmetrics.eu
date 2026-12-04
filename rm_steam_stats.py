@@ -25,9 +25,9 @@ def stat_value(value) -> int | None:
     if isinstance(value, int):
         number = value
     elif isinstance(value, float):
-        if not math.isfinite(value) or not value.is_integer():
+        if not math.isfinite(value):
             return None
-        number = int(value)
+        number = int(value)  # wie bisher int(): Nachkommastellen abschneiden
     elif isinstance(value, str):
         text = value.strip()
         digits = text[1:] if text[:1] == "-" else text

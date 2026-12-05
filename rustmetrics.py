@@ -65,6 +65,7 @@ from rm_rust import (  # noqa: F401
 from rm_db import init_pool, _Conn, ensure_migrations, ensure_indexes  # noqa: F401
 from rm_seo import canonical_redirect_location, render_browser_page
 from rm_activity import ACTIVITY_TS_SQL, should_touch_last_seen
+from rm_traffic import log_day_from_ts
 from rm_skins import refresh_skin_prices, SKINPORT_MIN_INTERVAL_SEC, MARKETPLACES
 
 
@@ -2714,13 +2715,7 @@ def _ingest_traffic_history(days_keep: int = 60) -> int:
             continue
         # 1) bevorzugt echtes JSON-"ts" (falls Caddy je auf format json umgestellt wird)
         m_ts = _RE_TRAFFIC_TS.search(line)
-        if m_ts:
-            try:
-                day = time.strftime("%Y-%m-%d", time.gmtime(float(m_ts.group(1))))
-            except ValueError:
-                day = None
-        else:
-            day = None
+        day = log_day_from_ts(m_ts.group(1)) if m_ts else None
         # 2) sonst Klartext-Datum vom Zeilenanfang (aktuelles "console"-Format)
         if day is None:
             m_ld = _RE_TRAFFIC_LOGDATE.match(line)

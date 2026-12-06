@@ -33,6 +33,25 @@ class PickBmServerIdTest(unittest.TestCase):
         self.assertIsNone(pick_bm_server_id([{"id": "x", "attributes": {"ip": HOST, "portQuery": 28015}}], HOST, 28015))
         self.assertIsNone(pick_bm_server_id([], HOST, 28015))
 
+    def test_skips_malformed_entries_instead_of_failing_the_lookup(self):
+        results = [None, "x", {"id": "1", "attributes": None}, {"id": "2", "attributes": ["ip"]}, _srv(42)]
+        self.assertEqual(pick_bm_server_id(results, HOST, 28015), 42)
+
+    def test_rejects_ids_that_are_not_positive_integers(self):
+        for bad in (True, 0, -5, "-5", 4.7, "4.7", "", None, "²", "1e3", " 7"):
+            with self.subTest(bad=bad):
+                srv = {"id": bad, "attributes": {"ip": HOST, "portQuery": 28015}}
+                self.assertIsNone(pick_bm_server_id([srv], HOST, 28015))
+
+    def test_takes_first_candidate_with_usable_id(self):
+        broken = {"id": "x", "attributes": {"ip": HOST, "portQuery": 28015}}
+        self.assertEqual(pick_bm_server_id([broken, _srv(11)], HOST, 28015), 11)
+
+    def test_accepts_int_and_digit_string_ids(self):
+        self.assertEqual(pick_bm_server_id([_srv(7)], HOST, 28015), 7)
+        srv = {"id": 9, "attributes": {"ip": HOST, "portQuery": 28015}}
+        self.assertEqual(pick_bm_server_id([srv], HOST, 28015), 9)
+
 
 class MatchPresenceServerTest(unittest.TestCase):
     ROWS = [

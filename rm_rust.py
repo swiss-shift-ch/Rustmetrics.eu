@@ -210,18 +210,29 @@ def detect_rust_group_limit(name, tags) -> int | None:
     return None
 
 
-def pick_bm_server_id(results: list[dict], host: str, port: int) -> int | None:
+def pick_bm_server_id(results: list[object], host: str, port: int) -> int | None:
     """BattleMetrics server id for host:port; a different-port match on the same IP counts only if it is the only one."""
-    same_ip = [s for s in results if (s.get("attributes") or {}).get("ip") == host]
+    # Kaputte Eintraege (kein Objekt, attributes kein Objekt) ueberspringen statt den ganzen Lookup scheitern zu lassen.
+    same_ip = [s for s in results
+               if isinstance(s, dict) and isinstance(s.get("attributes"), dict)
+               and s["attributes"].get("ip") == host]
     by_query_port = [s for s in same_ip if s["attributes"].get("portQuery") == port]
     by_game_port = [s for s in same_ip if s["attributes"].get("port") == port]
     candidates = by_query_port or by_game_port or (same_ip if len(same_ip) == 1 else [])
-    if not candidates:
+    ids = (_positive_bm_id(s.get("id")) for s in candidates)
+    return next((i for i in ids if i is not None), None)
+
+
+def _positive_bm_id(raw: object) -> int | None:
+    """BM ids are positive integers (JSON:API sends them as digit strings); bool, float, '²' or '-5' are not ids."""
+    if isinstance(raw, bool):
         return None
-    try:
-        return int(candidates[0].get("id"))
-    except (TypeError, ValueError):
-        return None
+    if isinstance(raw, int):
+        return raw if raw > 0 else None
+    if isinstance(raw, str) and raw.isascii() and raw.isdigit():
+        value = int(raw)
+        return value if value > 0 else None
+    return None
 
 
 def presence_query_port(addr: str | None) -> int | None:

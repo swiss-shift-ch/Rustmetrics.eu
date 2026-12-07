@@ -65,6 +65,7 @@ from rm_rust import (  # noqa: F401
 from rm_db import init_pool, _Conn, ensure_migrations, ensure_indexes  # noqa: F401
 from rm_seo import canonical_redirect_location, render_browser_page
 from rm_activity import ACTIVITY_TS_SQL, should_touch_last_seen
+from rm_steam_ids import parse_friend_ids, summaries_by_id
 from rm_skins import refresh_skin_prices, SKINPORT_MIN_INTERVAL_SEC, MARKETPLACES
 
 
@@ -323,7 +324,7 @@ def fetch_friend_list(steam_id: int) -> list[int]:
                 STEAM_GETFRIENDLIST_URL + "?" + urllib.parse.urlencode(params),
                 timeout=12) as r:
             data = json.loads(r.read().decode("utf-8"))
-        return [int(f["steamid"]) for f in data.get("friendslist", {}).get("friends", [])]
+        return parse_friend_ids(data)
     except urllib.error.HTTPError as e:
         if e.code in (401, 403):
             return []                     # Freundesliste privat — kein Fehlerfall
@@ -399,11 +400,7 @@ def fetch_player_summaries(steam_ids: list[int]) -> dict[int, dict]:
             with urllib.request.urlopen(
                     STEAM_GETPLAYERSUMMARIES_URL + "?" + urllib.parse.urlencode(params),
                     timeout=15) as r:
-                players = (json.loads(r.read().decode("utf-8"))
-                           .get("response", {}).get("players", []))
-            for p in players:
-                try: out[int(p["steamid"])] = p
-                except (KeyError, ValueError): pass
+                out.update(summaries_by_id(json.loads(r.read().decode("utf-8"))))
         except Exception as e:
             print(f"[steam_presence] batch error: {e}", file=sys.stderr, flush=True)
     return out

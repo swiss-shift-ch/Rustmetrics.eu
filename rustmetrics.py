@@ -64,6 +64,7 @@ from rm_rust import (  # noqa: F401
 )
 from rm_db import init_pool, _Conn, ensure_migrations, ensure_indexes  # noqa: F401
 from rm_seo import canonical_redirect_location, render_browser_page
+from rm_sitemap import sitemap_server_paths
 from rm_activity import ACTIVITY_TS_SQL, should_touch_last_seen
 from rm_skins import refresh_skin_prices, SKINPORT_MIN_INTERVAL_SEC, MARKETPLACES
 
@@ -4158,10 +4159,8 @@ class Handler(SimpleHTTPRequestHandler):
                 (f"{ORIGIN}/privacy",  "yearly",  "0.3"),
             ]
             # Top-Server aus dem Browse-Cache
-            for s in _cached_browse_servers()[:100]:
-                host = s.get("host"); port = s.get("port")
-                if host and port:
-                    urls.append((f"{ORIGIN}/server/{host}:{port}", "hourly", "0.6"))
+            for path in sitemap_server_paths(_cached_browse_servers()):
+                urls.append((f"{ORIGIN}{path}", "hourly", "0.6"))
             # Top-Players nach letzter Aktivität (max 200) — bringt Long-Tail Traffic
             try:
                 with _Conn() as (_c, _cur):

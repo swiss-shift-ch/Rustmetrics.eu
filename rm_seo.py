@@ -4,6 +4,9 @@ from html import escape
 from urllib.parse import quote
 
 BROWSER_ROWS_MAX = 100
+PORT_MIN = 1
+PORT_MAX = 65535
+INT_TEXT_MAX_DIGITS = 9
 
 _HOME_TITLE = "<title>RustMetrics — Rust Server &amp; Player Tracker</title>"
 _BROWSER_TITLE = "<title>Rust Server Browser — Live Pop, Wipes &amp; Filters | RustMetrics</title>"
@@ -28,14 +31,38 @@ def canonical_redirect_location(host_header: str | None, request_path: str, orig
     return f"{origin.rstrip('/')}{path}"
 
 
-def _browser_row_html(server: dict) -> str:
-    href = f"/server/{quote(str(server['host']), safe='')}:{int(server['port'])}"
+def _as_int(value: object) -> int | None:
+    """Whole number from cache data (int, integral float or short digit string); None otherwise, incl. bool."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value) if value.is_integer() else None
+    if isinstance(value, str):
+        text = value.strip()
+        if text.isascii() and text.isdigit() and len(text) <= INT_TEXT_MAX_DIGITS:
+            return int(text)
+    return None
+
+
+def _valid_port(server: dict) -> int | None:
+    port = _as_int(server.get("port"))
+    return port if port is not None and PORT_MIN <= port <= PORT_MAX else None
+
+
+def _count(server: dict, key: str) -> int:
+    return max(_as_int(server.get(key)) or 0, 0)
+
+
+def _browser_row_html(server: dict, port: int) -> str:
+    href = f"/server/{quote(str(server['host']), safe='')}:{port}"
     return (
         '<div class="browse-row">'
         f'<div class="brow-name"><a class="brow-link" href="{escape(href)}">'
         f"<strong>{escape(str(server.get('name') or ''))}</strong></a></div>"
-        f'<div class="brow-pop">{int(server.get("players_count") or 0)}'
-        f'<span class="max">/{int(server.get("max_players") or 0)}</span></div>'
+        f'<div class="brow-pop">{_count(server, "players_count")}'
+        f'<span class="max">/{_count(server, "max_players")}</span></div>'
         f'<div class="brow-map">{escape(str(server.get("map") or "—"))}</div>'
         '<div class="brow-wipe">—</div>'
         '<div class="brow-actions"></div></div>'
@@ -43,12 +70,13 @@ def _browser_row_html(server: dict) -> str:
 
 
 def browser_rows_html(servers: list[dict], limit: int = BROWSER_ROWS_MAX) -> str:
+    valid = ((s, _valid_port(s)) for s in servers if s.get("host"))
     ranked = sorted(
-        (s for s in servers if s.get("host") and s.get("port")),
-        key=lambda s: s.get("players_count") or 0,
+        ((s, port) for s, port in valid if port is not None),
+        key=lambda pair: _count(pair[0], "players_count"),
         reverse=True,
     )
-    return "".join(_browser_row_html(s) for s in ranked[:limit])
+    return "".join(_browser_row_html(s, port) for s, port in ranked[:limit])
 
 
 def render_browser_page(index_html: str, servers: list[dict], origin: str) -> str:

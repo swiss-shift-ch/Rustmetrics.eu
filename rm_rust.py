@@ -261,14 +261,15 @@ def detect_name_anonymization(player_names: list[str]) -> bool:
     Beide Bedingungen zusammen sind nötig — Reddit/Stevious-style Server mit echten
     Mixed-Case-Namen + 1-2 Zufalls-Duplikaten dürfen nicht fälschlich anschlagen.
     """
-    real_names = [n for n in player_names if (n or "").strip()]
+    # Einmal trimmen, damit Duplikat- und Pool-Pruefung denselben Namen sehen
+    real_names = [s for s in ((n or "").strip() for n in player_names) if s]
     if len(real_names) < ANON_DETECTION_MIN_NAMES:
         return False
     seen = set()
     dupes = 0
     lower_alpha = 0
     for n in real_names:
-        key = n.strip().lower()
+        key = n.lower()
         if key in seen: dupes += 1
         else: seen.add(key)
         # "Pure lowercase short alpha" = look like Facepunch's randomized pool entries

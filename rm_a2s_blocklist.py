@@ -21,8 +21,14 @@ MAX_SHARED_NAME_RATIO = 0.10
 LOW_POP_ALWAYS_BM_CHECK = 10
 
 
+def _clean_names(names: list[str]) -> list[str]:
+    """Trimmed, non-blank names, so padding or empty A2S/BM entries cannot skew the heuristic."""
+    return [s for s in ((n or "").strip() for n in names) if s]
+
+
 def looks_randomized(names: list[str]) -> bool:
     """Full heuristic for big lists; for small lists a high share of pool-style names is enough suspicion."""
+    names = _clean_names(names)
     if detect_name_anonymization(names):
         return True
     if len(names) < MIN_COMPARE_NAMES:
@@ -31,21 +37,22 @@ def looks_randomized(names: list[str]) -> bool:
 
 
 def names_look_real(names: list[str]) -> bool:
-    return len(names) >= MIN_COMPARE_NAMES and not looks_randomized(names)
+    return len(_clean_names(names)) >= MIN_COMPARE_NAMES and not looks_randomized(names)
 
 
 def bm_names_replace_randomized(a2s_names: list[str], bm_names: list[str]) -> bool:
     """A2S names look randomized while BattleMetrics has different, real-looking names (RCON-connected server)."""
     if not looks_randomized(a2s_names) or not names_look_real(bm_names):
         return False
-    shared = len({n.lower() for n in a2s_names} & {n.lower() for n in bm_names})
-    return shared <= MAX_SHARED_NAME_RATIO * min(len(a2s_names), len(bm_names))
+    a2s_clean, bm_clean = _clean_names(a2s_names), _clean_names(bm_names)
+    shared = len({n.lower() for n in a2s_clean} & {n.lower() for n in bm_clean})
+    return shared <= MAX_SHARED_NAME_RATIO * min(len(a2s_clean), len(bm_clean))
 
 
 def should_use_bm_names(a2s_names: list[str], bm_names: list[str]) -> bool:
-    if not bm_names:
+    if not _clean_names(bm_names):
         return False
-    if not a2s_names:
+    if not _clean_names(a2s_names):
         return True
     return bm_names_replace_randomized(a2s_names, bm_names)
 
@@ -55,7 +62,7 @@ def classify_a2s_block(a2s_online: bool, a2s_names: list[str], a2s_players_faile
     """Blocked mode from one full A2S probe; only BattleMetrics-confirmed cases count."""
     if not a2s_online:
         return MODE_FULL if bm_online else None
-    if (a2s_players_failed or not a2s_names) and bm_names:
+    if (a2s_players_failed or not _clean_names(a2s_names)) and _clean_names(bm_names):
         return MODE_PLAYERS
     if bm_names_replace_randomized(a2s_names, bm_names):
         return MODE_ANON

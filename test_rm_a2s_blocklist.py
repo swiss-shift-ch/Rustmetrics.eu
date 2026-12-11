@@ -6,7 +6,7 @@ import threading
 import unittest
 
 from rm_a2s import query_a2s
-from rm_a2s_blocklist import (MODE_ANON, MODE_FULL, MODE_PLAYERS, A2SBlocklist,
+from rm_a2s_blocklist import (MODE_ANON, MODE_FULL, MODE_PLAYERS, A2SBlocklist, classify_a2s_block,
                               looks_randomized, names_look_real, should_use_bm_names)
 from rm_config import A2S_HEADER, A2S_INFO_REQUEST, A2S_PLAYER_REQHDR
 
@@ -148,6 +148,41 @@ class QueryA2SPlayersFlagTest(unittest.TestCase):
         self.assertEqual(q["players_list"], [])
         self.assertNotIn("players_error", q)
         self.assertEqual(self.server.player_requests, 1)
+
+
+class TrimmedNamesTest(unittest.TestCase):
+    """A2S/BM names can carry stray whitespace or be blank; the heuristic must judge the trimmed names."""
+
+    def test_padded_pool_names_still_look_randomized(self):
+        self.assertTrue(looks_randomized([f" {n} " for n in FAKE_NAMES_SMALL[:5]]))
+
+    def test_blank_names_do_not_dilute_pool_ratio(self):
+        self.assertTrue(looks_randomized(["carmelo", "gena", "otis", "", "  "]))
+
+    def test_only_blank_names_are_not_randomized(self):
+        self.assertFalse(looks_randomized(["", " ", "\t"]))
+
+    def test_blank_names_do_not_count_as_real(self):
+        self.assertFalse(names_look_real(["Player_1", " ", ""]))
+
+    def test_padded_shared_names_are_not_replaced_by_bm(self):
+        a2s = [f"{n} " for n in FAKE_NAMES_SMALL]
+        self.assertFalse(should_use_bm_names(a2s, list(FAKE_NAMES_SMALL)))
+
+    def test_padded_real_bm_names_replace_randomized_a2s(self):
+        self.assertTrue(should_use_bm_names(FAKE_NAMES_BIG, [f" {n}" for n in REAL_NAMES]))
+
+    def test_none_entries_are_ignored(self):
+        self.assertTrue(looks_randomized([None, "carmelo", "gena", "otis"]))
+
+    def test_all_blank_a2s_names_use_bm_names(self):
+        self.assertTrue(should_use_bm_names(["", " "], REAL_NAMES))
+
+    def test_all_blank_bm_names_are_not_used(self):
+        self.assertFalse(should_use_bm_names([], ["", " "]))
+
+    def test_all_blank_a2s_names_count_as_players_block(self):
+        self.assertEqual(MODE_PLAYERS, classify_a2s_block(True, ["", " "], False, True, REAL_NAMES))
 
 
 if __name__ == "__main__":

@@ -92,6 +92,13 @@ class GetBmIdBackoffTest(_BMStateTestCase):
             self.assertEqual(rm.get_bm_id(HOST, PORT), BM_ID)
             self.assertEqual(search.call_count, 1)
 
+    def test_host_that_is_no_ip_never_queries_battlemetrics(self):
+        with mock.patch.object(rm, "_bm_search_id", return_value=None) as search:
+            for host in (f"{HOST}:{PORT}", "76561190000000000", "rust.example.com"):
+                with self.subTest(host=host):
+                    self.assertIsNone(rm.get_bm_id(host, PORT))
+            search.assert_not_called()
+
 
 class QueryBmServerCacheTest(_BMStateTestCase):
     def setUp(self):

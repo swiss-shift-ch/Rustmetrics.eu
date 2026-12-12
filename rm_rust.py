@@ -5,6 +5,7 @@ Erkennung, Streamer-Mode-Heuristik, Wipe-Schaetzung. Kein I/O.
 """
 from __future__ import annotations
 
+import ipaddress
 import re
 import time
 
@@ -208,6 +209,15 @@ def detect_rust_group_limit(name, tags) -> int | None:
     if m:
         return int(m.group(1))
     return None
+
+
+def is_bm_searchable_host(host: str | None) -> bool:
+    """Only plain IPs can match: pick_bm_server_id compares with BattleMetrics' "ip" attribute."""
+    try:
+        ipaddress.ip_address(host or "")
+    except ValueError:
+        return False
+    return True
 
 
 def pick_bm_server_id(results: list[dict], host: str, port: int) -> int | None:

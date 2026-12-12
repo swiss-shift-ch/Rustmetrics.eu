@@ -59,7 +59,7 @@ from rm_a2s_blocklist import (MODE_FULL, PLAYER_LIST_FROM_BM_MODES, A2SBlocklist
 from rm_rust import (  # noqa: F401
     parse_rust_keywords, detect_rust_tier, detect_rust_category,
     detect_rust_region, detect_rust_group_limit, detect_name_anonymization,
-    next_wipe_estimate, pick_bm_server_id, match_presence_server, presence_query_port,
+    next_wipe_estimate, is_bm_searchable_host, pick_bm_server_id, match_presence_server, presence_query_port,
     _REGION_FILTER_ALIASES, _REGION_GROUPS,
 )
 from rm_db import init_pool, _Conn, ensure_migrations, ensure_indexes  # noqa: F401
@@ -436,6 +436,8 @@ def _bm_search_id(host: str, port: int) -> int | None:
 
 def get_bm_id(host: str, port: int) -> int | None:
     """Cached BM-ID-Lookup für Host:Port."""
+    if not is_bm_searchable_host(host):
+        return None  # Hostname/SteamID/"ip:port": sicherer Fehltreffer, kostet nur BM-Kontingent
     key = (host, port)
     with _bm_id_lock:
         entry = _bm_id_cache.get(key)

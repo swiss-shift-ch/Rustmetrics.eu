@@ -2,7 +2,7 @@
 
 import unittest
 
-from rm_rust import match_presence_server, pick_bm_server_id, presence_query_port
+from rm_rust import is_bm_searchable_host, match_presence_server, pick_bm_server_id, presence_query_port
 
 HOST = "203.0.113.50"
 
@@ -32,6 +32,19 @@ class PickBmServerIdTest(unittest.TestCase):
         self.assertIsNone(pick_bm_server_id([_srv(3, ip="198.51.100.1")], HOST, 28015))
         self.assertIsNone(pick_bm_server_id([{"id": "x", "attributes": {"ip": HOST, "portQuery": 28015}}], HOST, 28015))
         self.assertIsNone(pick_bm_server_id([], HOST, 28015))
+
+
+class IsBmSearchableHostTest(unittest.TestCase):
+    def test_accepts_plain_ip_addresses(self):
+        for host in (HOST, "2001:db8::1"):
+            with self.subTest(host=host):
+                self.assertTrue(is_bm_searchable_host(host))
+
+    def test_rejects_hosts_that_can_never_equal_a_battlemetrics_ip(self):
+        for host in (f"{HOST}:28015", f" {HOST}", "[2001:db8::1]", "76561190000000000",
+                     "rust.example.com", "", None):
+            with self.subTest(host=host):
+                self.assertFalse(is_bm_searchable_host(host))
 
 
 class MatchPresenceServerTest(unittest.TestCase):

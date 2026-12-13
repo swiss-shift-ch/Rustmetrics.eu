@@ -3867,6 +3867,9 @@ def _public_404_html(host: str, port: int) -> str:
 #  HTTP-HANDLER
 # ═══════════════════════════════════════════════════════════════════════════
 
+CLIENT_DISCONNECT_ERRORS = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)
+
+
 class Handler(SimpleHTTPRequestHandler):
     server_version = "RustMetrics/1.0"
 
@@ -3878,6 +3881,12 @@ class Handler(SimpleHTTPRequestHandler):
             if args and "/api/" in str(args[0]): return
         except Exception: pass
         super().log_message(fmt, *args)
+
+    _response_started = False  # HTTP/1.0: eine Handler-Instanz beantwortet genau eine Anfrage
+
+    def send_response(self, code, message=None):
+        self._response_started = True
+        super().send_response(code, message)
 
     # ── Helpers ────────────────────────────────────────────────────────
     def _client_ip(self) -> str:
@@ -3923,9 +3932,23 @@ class Handler(SimpleHTTPRequestHandler):
         Referenz-ID ins Log — vorher landeten psycopg2-Meldungen inkl.
         Tabellen-/Spaltennamen direkt beim Client.
         """
+        # Antwort schon begonnen: eine zweite wuerde nur in den laufenden Body geschrieben
+        if self._response_started and isinstance(e, CLIENT_DISCONNECT_ERRORS):
+            return self._log_client_disconnect(e, ctx)
         ref = secrets.token_hex(6)
         print(f"[err {ref}] {ctx}: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
-        return self._json({"error": "internal error", "ref": ref}, 500)
+        if self._response_started:
+            self.close_connection = True
+            return None
+        try:
+            return self._json({"error": "internal error", "ref": ref}, 500)
+        except CLIENT_DISCONNECT_ERRORS as gone:
+            return self._log_client_disconnect(gone, ctx)
+
+    def _log_client_disconnect(self, e: Exception, ctx: str) -> None:
+        self.close_connection = True
+        where = ctx or self.path.split("?", 1)[0]  # ohne Query: dort steht z. B. das Kalender-Token
+        print(f"[http] client disconnect {where}: {type(e).__name__}", file=sys.stderr, flush=True)
 
     def _read_session(self) -> dict | None:
         cookie_hdr = self.headers.get("Cookie", "")

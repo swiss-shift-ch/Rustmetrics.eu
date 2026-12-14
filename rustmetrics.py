@@ -2339,7 +2339,9 @@ def add_watch_player(user_id: int, server_id: int, name: str, steam_id: int | No
         cur.execute(
             "INSERT INTO watched_players (user_id, server_id, name, added_at, steam_id) "
             "VALUES (%s,%s,%s,%s,%s) "
-            "ON CONFLICT (user_id, server_id, name) DO UPDATE SET steam_id=EXCLUDED.steam_id",
+            # Nur per Name erneut hinzugefuegt (steam_id NULL): bestehende Verknuepfung behalten
+            "ON CONFLICT (user_id, server_id, name) DO UPDATE "
+            "SET steam_id=COALESCE(EXCLUDED.steam_id, watched_players.steam_id)",
             (user_id, server_id, name, int(time.time()), steam_id))
 
 

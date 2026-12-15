@@ -2297,9 +2297,15 @@ def add_watch_server(user_id: int, host: str, port: int) -> int:
     host, port = normalize_server_input(host, port)
     validate_public_host(host, port)
     with _Conn() as (conn, cur):
-        cur.execute("SELECT COUNT(*) AS c FROM watched_servers WHERE user_id=%s", (user_id,))
-        if cur.fetchone()["c"] >= MAX_WATCHED_SERVERS:
-            raise PermissionError(f"watchlist limit reached ({MAX_WATCHED_SERVERS} servers)")
+        # Schon beobachtet: erneutes Hinzufuegen ist harmlos und zaehlt nicht gegen das Limit
+        cur.execute(
+            "SELECT 1 FROM watched_servers ws JOIN servers s ON s.id=ws.server_id "
+            "WHERE ws.user_id=%s AND s.host=%s AND s.port=%s", (user_id, host, port))
+        already_watched = cur.fetchone() is not None
+        if not already_watched:
+            cur.execute("SELECT COUNT(*) AS c FROM watched_servers WHERE user_id=%s", (user_id,))
+            if cur.fetchone()["c"] >= MAX_WATCHED_SERVERS:
+                raise PermissionError(f"watchlist limit reached ({MAX_WATCHED_SERVERS} servers)")
     with _Conn() as (conn, cur):
         cur.execute(
             "INSERT INTO servers (host, port, first_seen) VALUES (%s,%s,%s) "

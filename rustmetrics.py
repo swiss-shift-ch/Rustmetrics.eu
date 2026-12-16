@@ -2265,7 +2265,9 @@ def normalize_server_input(host: str, port: int) -> tuple[str, int]:
         left, right = h.rsplit(":", 1)
         if right.isdigit() and 0 < int(right) < 65536 and left:
             h, port = left, int(right)
-    return h.strip("/ "), port
+    # DNS ist case-insensitiv: "EU.Moose.gg" und "eu.moose.gg" sind derselbe Server
+    # (sonst zwei servers-Zeilen, doppelt gepollt, zwei Watchlist-Plätze)
+    return h.strip("/ ").lower(), port
 
 
 def validate_public_host(host: str, port: int) -> None:

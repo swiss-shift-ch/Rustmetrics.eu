@@ -65,6 +65,7 @@ from rm_rust import (  # noqa: F401
 from rm_db import init_pool, _Conn, ensure_migrations, ensure_indexes  # noqa: F401
 from rm_seo import canonical_redirect_location, render_browser_page
 from rm_activity import ACTIVITY_TS_SQL, should_touch_last_seen
+from rm_settings import parse_notify_flags
 from rm_skins import refresh_skin_prices, SKINPORT_MIN_INTERVAL_SEC, MARKETPLACES
 
 
@@ -4516,8 +4517,10 @@ class Handler(SimpleHTTPRequestHandler):
     def _api_save_settings(self, user_id: int):
         body = self._read_json()
         webhook = (body.get("discord_webhook") or "").strip() or None
-        notify_online  = bool(body.get("notify_online",  True))
-        notify_offline = bool(body.get("notify_offline", False))
+        try:
+            notify_online, notify_offline = parse_notify_flags(body)
+        except ValueError:
+            return self._json({"error": "notify flags must be true or false"}, 400)
         # Validate Discord webhook
         if webhook and not is_valid_discord_webhook(webhook):
             return self._json({"error": "invalid Discord webhook URL"}, 400)

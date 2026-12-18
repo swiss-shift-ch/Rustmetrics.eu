@@ -479,6 +479,10 @@ def query_bm_server(host: str, port: int) -> tuple[dict | None, list[tuple[int, 
     except Exception as e:
         print(f"[bm_detail] id={bm_id}: {e}", file=sys.stderr, flush=True)
         return None, []
+    if not isinstance(payload, dict):
+        # Kaputte Antwort nicht cachen, sonst ersetzt sie 60 s lang einen guten Eintrag
+        print(f"[bm_detail] id={bm_id}: unexpected payload {type(payload).__name__}", file=sys.stderr, flush=True)
+        return None, []
     attrs, pairs = parse_bm_server_detail(payload)
     with _bm_id_lock:
         _bm_detail_cache[bm_id] = (time.time(), attrs, pairs)

@@ -224,6 +224,39 @@ def pick_bm_server_id(results: list[dict], host: str, port: int) -> int | None:
         return None
 
 
+def _bm_player_id(raw) -> int:
+    """BattleMetrics player id as int; 0 when missing or unparsable (bools are not ids)."""
+    if isinstance(raw, bool):
+        return 0
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return 0
+
+
+def parse_bm_server_detail(payload) -> tuple[dict, list[tuple[int, str]]]:
+    """Server attributes and (player_id, name) pairs from a BM /servers/<id>?include=player answer.
+
+    Malformed parts (non-objects, non-lists, nameless players) are skipped instead of raising,
+    so one odd BattleMetrics answer cannot break the poll of a server.
+    """
+    if not isinstance(payload, dict):
+        return {}, []
+    data = payload.get("data")
+    attrs = data.get("attributes") if isinstance(data, dict) else None
+    included = payload.get("included")
+    pairs: list[tuple[int, str]] = []
+    for item in included if isinstance(included, list) else []:
+        if not isinstance(item, dict) or item.get("type") != "player":
+            continue
+        item_attrs = item.get("attributes")
+        name = item_attrs.get("name") if isinstance(item_attrs, dict) else None
+        if not isinstance(name, str) or not name:
+            continue
+        pairs.append((_bm_player_id(item.get("id")), name))
+    return (attrs if isinstance(attrs, dict) else {}), pairs
+
+
 def presence_query_port(addr: str | None) -> int | None:
     """Rust answers A2S on game port + 1 by default; Steam presence only reports the game port."""
     port_str = (addr or "").rpartition(":")[2]

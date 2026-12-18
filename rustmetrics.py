@@ -60,6 +60,7 @@ from rm_rust import (  # noqa: F401
     parse_rust_keywords, detect_rust_tier, detect_rust_category,
     detect_rust_region, detect_rust_group_limit, detect_name_anonymization,
     next_wipe_estimate, pick_bm_server_id, match_presence_server, presence_query_port,
+    parse_bm_server_detail,
     _REGION_FILTER_ALIASES, _REGION_GROUPS,
 )
 from rm_db import init_pool, _Conn, ensure_migrations, ensure_indexes  # noqa: F401
@@ -478,15 +479,7 @@ def query_bm_server(host: str, port: int) -> tuple[dict | None, list[tuple[int, 
     except Exception as e:
         print(f"[bm_detail] id={bm_id}: {e}", file=sys.stderr, flush=True)
         return None, []
-    attrs = ((payload.get("data") or {}).get("attributes")) or {}
-    pairs: list[tuple[int, str]] = []
-    for p in (payload.get("included") or []):
-        if p.get("type") != "player": continue
-        nm = (p.get("attributes") or {}).get("name")
-        if not nm: continue
-        try: pid = int(p.get("id"))
-        except (TypeError, ValueError): pid = 0
-        pairs.append((pid, nm))
+    attrs, pairs = parse_bm_server_detail(payload)
     with _bm_id_lock:
         _bm_detail_cache[bm_id] = (time.time(), attrs, pairs)
     return attrs, pairs
